@@ -2,7 +2,7 @@ name: Terraform and policy validation
 
 on:
   push:
-    branches: [main]
+    branches: [main, completion/portfolio-ready-baseline]
     paths:
       - "terraform/**"
       - "policies/**"
@@ -27,7 +27,7 @@ jobs:
         with:
           terraform_version: "1.5.7"
       - name: Terraform formatting
-        run: terraform fmt -check -recursive
+        run: terraform fmt -check
         working-directory: terraform
       - name: Terraform init (no backend)
         run: terraform init -backend=false

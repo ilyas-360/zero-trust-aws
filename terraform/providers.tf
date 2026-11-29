@@ -5,7 +5,7 @@ provider "aws" {
     tags = {
       Project   = "zero-trust-aws"
       ManagedBy = "Terraform"
-      Scope    = "portfolio-demo"
+      Scope     = "portfolio-demo"
     }
   }
 }

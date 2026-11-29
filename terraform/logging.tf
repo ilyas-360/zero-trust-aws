@@ -1,5 +1,5 @@
 resource "aws_cloudwatch_log_group" "vpc_flow" {
-  name             = "/aws/vpc/${var.project_name}/flow-logs"
+  name              = "/aws/vpc/${var.project_name}/flow-logs"
   retention_in_days = var.flow_log_retention_days
 }
 
@@ -42,11 +42,11 @@ resource "aws_iam_role_policy" "flow_logs" {
 }
 
 resource "aws_flow_log" "vpc" {
-  vpc_id              = aws_vpc.demo.id
+  vpc_id               = aws_vpc.demo.id
   traffic_type         = "ALL"
   log_destination      = aws_cloudwatch_log_group.vpc_flow.arn
   log_destination_type = "cloud-watch-logs"
-  iam_role_arn        = aws_iam_role.flow_logs.arn
+  iam_role_arn         = aws_iam_role.flow_logs.arn
 }
 
 resource "aws_s3_bucket" "trail" {
@@ -112,8 +112,8 @@ resource "aws_s3_bucket_policy" "trail" {
     Version = "2012-10-17"
     Statement = [
       {
-        Sid       = "CloudTrailAclCheck"
-        Effect    = "Allow"
+        Sid    = "CloudTrailAclCheck"
+        Effect = "Allow"
         Principal = {
           Service = "cloudtrail.amazonaws.com"
         }
@@ -126,8 +126,8 @@ resource "aws_s3_bucket_policy" "trail" {
         }
       },
       {
-        Sid       = "CloudTrailWrite"
-        Effect    = "Allow"
+        Sid    = "CloudTrailWrite"
+        Effect = "Allow"
         Principal = {
           Service = "cloudtrail.amazonaws.com"
         }
@@ -147,7 +147,7 @@ resource "aws_s3_bucket_policy" "trail" {
 resource "aws_cloudtrail" "trail" {
   name                          = "${var.project_name}-trail"
   s3_bucket_name                = aws_s3_bucket.trail.bucket
-  include_global_service_events  = true
+  include_global_service_events = true
   is_multi_region_trail         = true
   enable_log_file_validation    = true
   enable_logging                = true

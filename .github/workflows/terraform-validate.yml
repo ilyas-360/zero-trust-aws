@@ -1,0 +1,41 @@
+name: Terraform and policy validation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "terraform/**"
+      - "policies/**"
+      - "scripts/**"
+      - ".github/workflows/**"
+  pull_request:
+    paths:
+      - "terraform/**"
+      - "policies/**"
+      - "scripts/**"
+      - ".github/workflows/**"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.5.7"
+      - name: Terraform formatting
+        run: terraform fmt -check -recursive
+        working-directory: terraform
+      - name: Terraform init (no backend)
+        run: terraform init -backend=false
+        working-directory: terraform
+      - name: Terraform validate
+        run: terraform validate
+        working-directory: terraform
+      - name: Validate policy JSON
+        run: python3 scripts/validate_json.py
+      - name: Repository hygiene checks
+        run: python3 scripts/check_repo.py

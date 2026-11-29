@@ -1,209 +1,86 @@
-# Zero Trust Multi-Account AWS Security Architecture
+# Zero Trust AWS Security Architecture
 
-> **Production-grade Zero Trust environment** simulating a real enterprise security posture across a multi-account AWS landing zone — with hybrid on-premises connectivity, centralized observability, and defense-in-depth at every layer.
+![Terraform](https://img.shields.io/badge/IaC-Terraform-7B42BC) ![AWS](https://img.shields.io/badge/Cloud-AWS-FF9900) ![Security](https://img.shields.io/badge/Focus-Cloud%20Security-blue)
 
-![Status](https://img.shields.io/badge/Status-Actively%20Building-blue)
-![Terraform](https://img.shields.io/badge/IaC-Terraform-7B42BC)
-![AWS](https://img.shields.io/badge/Cloud-AWS-FF9900)
-![Zero Trust](https://img.shields.io/badge/Security-Zero%20Trust-red)
-![SAA](https://img.shields.io/badge/AWS-Solutions%20Architect%20Associate-FF9900)
+A portfolio project demonstrating how to apply Zero Trust principles to AWS infrastructure using Infrastructure as Code.
 
-**AWS Certified Solutions Architect – Associate (SAA-C03) | CCNA | fourth-year Cybersecurity Engineering Student, ENSA Oujda**
+> **Scope and honesty:** The Terraform currently deploys a security-focused **single-account demonstration baseline**. The multi-account landing-zone architecture in the design documents is the target architecture and is not claimed to be fully deployed. Optional paid services are disabled by default.
 
----
+## What is implemented in Terraform
 
-## What This Is
+- VPC with DNS support and two isolated private subnets across Availability Zones
+- No Internet Gateway, NAT Gateway, or public IP assignment
+- VPC Flow Logs to CloudWatch Logs with configurable retention
+- S3 bucket for CloudTrail logs: public access blocked, encryption, versioning, lifecycle retention, and CloudTrail delivery permissions
+- Regional account CloudTrail with management events and log-file validation
+- Optional GuardDuty detector and Security Hub with AWS Foundational Security Best Practices
+- Terraform outputs and CI validation
 
-Most AWS environments are flat and over-permissioned — one compromised credential can cascade across the entire organization.
+## Target architecture
 
-This project builds the opposite: a multi-account AWS environment where **every trust assumption is explicit, every permission is scoped to minimum viability, and every account is a hard boundary** — not a naming convention.
+The target design separates Management, Security, Logging, Network, and Workload accounts; applies organization guardrails (SCPs); centralizes detection and audit logs; and uses Transit Gateway segmentation for controlled hybrid connectivity. See [Architecture](ARCHITECTURE.md) and [Account Strategy](docs/01-account-strategy.md).
 
-It directly answers the question recruiters and interviewers ask:
-
-> *"Can you actually build secure cloud infrastructure — or just describe it?"*
-
-This builds directly on my previous [CCNA Enterprise Hybrid Networking Lab](https://github.com/ilyas-360/AWS-Cloud-Security-Foundations).
-
----
-
-## Architecture Overview
-
-```mermaid
-flowchart TD
-    Org[AWS Organizations<br/>Root + SCPs] --> Mgmt[Management Account<br/>Billing · SCPs · Root MFA enforced]
-    Org --> Sec[Security Account<br/>GuardDuty Admin · Security Hub Aggregator]
-    Org --> Log[Logging Account<br/>Immutable CloudTrail · VPC Flow Logs]
-    Org --> Net[Network Account<br/>Transit Gateway · Centralized Egress]
-    Org --> Work[Workload Account<br/>Private VPCs · Permission Boundaries]
-
-    Net <-->|Site-to-Site VPN| OnPrem[On-Prem Simulation<br/>EC2 Customer Gateway]
-    Sec -->|Aggregates findings| Hub[Security Hub Dashboard]
-    Log -->|Organization Trail| S3[Immutable S3<br/>deny-delete SCP]
-```
-
-| Account | Purpose | Key Controls |
-|---|---|---|
-| **Management** | Billing, Organizations, SCP enforcement | Root MFA enforced, no workloads run here |
-| **Security** | GuardDuty delegated admin, Security Hub aggregator | Read-only access across all accounts |
-| **Logging** | Immutable CloudTrail, VPC Flow Logs | Deny-delete SCP on S3 — attackers cannot erase logs |
-| **Network** | Transit Gateway, centralized egress | No internet gateway in workload accounts |
-| **Workload** | Application resources | Permission boundaries on all roles, private subnets only |
-
-> Full account strategy and OU design: [docs/01-account-strategy.md](docs/01-account-strategy.md)
-
----
-
-## Zero Trust Pillars
-
-| Pillar | Implementation |
-|---|---|
-| **Never trust, always verify** | MFA + `aws:PrincipalOrgID` enforced on every cross-account role assumption |
-| **Least privilege everywhere** | Permission boundaries cap maximum permissions on all workload roles |
-| **Assume breach** | Blast radius contained per account — compromised workload cannot touch logging or security tooling |
-| **Just-in-time access** | Role sessions capped at 1 hour — no persistent credentials, no long-lived access keys |
-| **Continuous verification** | GuardDuty + CloudTrail + Security Hub aggregating findings across all accounts in real time |
-
-> Deep dive: [docs/04-zero-trust-pillars.md](docs/04-zero-trust-pillars.md)
-
----
-
-## Key Security Controls
-
-### Service Control Policies (SCPs)
-Hard guardrails at the OU level — cannot be overridden by any account, including root:
-
-| Policy | Threat Closed |
-|---|---|
-| `deny-root-usage.json` | Blocks all API calls from root credentials |
-| `deny-disable-cloudtrail.json` | Makes the audit trail immutable — attackers cannot erase their tracks |
-| `deny-region-restriction.json` | Restricts all activity to approved regions |
-| `enforce-imdsv2.json` | Forces IMDSv2 on EC2 — eliminates SSRF-to-credential-theft attacks |
-
-> Annotated policy files: [policies/scps/](policies/scps/)
-
-### IAM Architecture
-- **Permission boundaries** cap maximum permissions on every workload role — closes IAM privilege escalation paths
-- **Role assumption chains** replace direct IAM user access — no persistent access keys anywhere
-- **Cross-account trust** scoped with `aws:PrincipalOrgID` — external accounts categorically excluded
-
-> Role assumption chain walkthrough: [docs/03-iam-design.md](docs/03-iam-design.md)
-
-### Network Micro-Segmentation
-- Workload VPCs have **no public subnets** — all egress routes through centralized NAT in Network account
-- Security Groups as stateful primary control, NACLs as stateless backstop
-- Transit Gateway with per-account route table isolation — workload accounts cannot reach each other directly
-
-### Hybrid Connectivity
-On-premises simulated via EC2 customer gateway connected through **Site-to-Site VPN** to Transit Gateway in the Network account — replicating the real enterprise pattern of controlled, audited hybrid access.
-
-> VPN configuration and routing: [docs/05-hybrid-connectivity.md](docs/05-hybrid-connectivity.md)
-
-### Observability & Detection
+## Repository map
 
 ```
-All Accounts
-    │
-    ├── CloudTrail (Organization Trail) ──────► Immutable S3 (Logging Account, deny-delete SCP)
-    │
-    ├── GuardDuty (delegated admin) ──────────► Security Account (aggregated findings)
-    │                                                │
-    ├── VPC Flow Logs ───────────────────────────────┤
-    │                                                ▼
-    └── AWS Config ──────────────────────────────► Security Hub Dashboard
+terraform/             Deployable baseline (single account)
+policies/              Reviewed policy examples
+docs/                  Design, deployment, and validation guides
+scripts/               Local validation helpers
+verification/           Evidence checklist and status template
+diagrams/               Architecture diagram sources/images (to be added)
+.github/workflows/      CI checks
 ```
 
-Key design principle: **detection that can be disabled by an attacker is not detection.** GuardDuty findings aggregate to the Security account — a compromised workload account cannot suppress them.
+## Quick start (validation only)
 
-> Detection scenarios and findings: [docs/06-security-observability.md](docs/06-security-observability.md)
-
----
-
-## Implementation Status *(April 2026 — Actively Building)*
-
-| Component | Status | Notes |
-|---|---|---|
-| Account structure + OU design | ✅ Complete | Diagrams finalized |
-| SCP policies (4 core guardrails) | ✅ Complete | Annotated JSON in `policies/scps/` |
-| IAM permission boundaries | 🔄 In Progress | Terraform module started |
-| VPC + micro-segmentation | 🔄 In Progress | Private-only topology designed |
-| Transit Gateway + routing | 🔄 In Progress | Per-account route tables designed |
-| Site-to-Site VPN | 🔄 In Progress | Configuration documented |
-| GuardDuty + Security Hub | 🔄 In Progress | Delegated admin design complete |
-| CloudTrail organization trail | 🔄 In Progress | Logging account target configured |
-| Terraform IaC modules | 🔄 In Progress | Organizations module started |
-| Verification + screenshots | 🔄 In Progress | Added daily as I deploy |
-| GitHub Actions CI | 📋 Planned | `terraform plan` on PR |
-| 10x scale extensions | 📋 Planned | Control Tower, IPAM, Network Firewall |
-
-Daily updates pushed as Terraform modules are completed and deployment screenshots are added.
-
----
-
-## Quick Start
+Requirements: Terraform >= 1.5, AWS provider 5.x, AWS CLI, and optionally Python 3.
 
 ```bash
-git clone https://github.com/ilyas-360/zero-trust-aws.git
-cd zero-trust-aws
-
-# Start with the architecture
-cat docs/01-account-strategy.md
-
-# Review security controls
-ls policies/scps/
-
-# Explore Terraform modules
-cd terraform/modules/
+cd terraform
+cp terraform.tfvars.example terraform.tfvars
+terraform fmt -recursive
+terraform init
+terraform validate
+terraform plan
 ```
 
-> **Terraform deployment** in progress — full `terraform plan` output expected by end of April 2026.
-> **Cost note:** Resources are spun up for validation and destroyed immediately. The value is in reproducible IaC.
+The plan is not a deployment. Review it before applying. For deployment instructions and cost notes, see [Deployment](docs/08-deployment-guide.md).
 
----
+## Security and cost defaults
 
-## What I Would Change at 10x Scale
+- GuardDuty and Security Hub are **off by default**; enabling them may incur charges.
+- This baseline does not create compute, NAT, public subnets, or internet routing.
+- VPC Flow Logs and CloudTrail/S3 storage can incur charges.
+- No credentials, account IDs, Terraform state, or real findings should be committed.
+- A demo in one account is not equivalent to a fully deployed multi-account landing zone.
 
-> Full analysis: [docs/07-scale-tradeoffs.md](docs/07-scale-tradeoffs.md)
+## Evidence
 
-At 50+ accounts, several manual processes become bottlenecks:
+Use the checklist in [verification/README.md](verification/README.md). Only attach screenshots and test results that you personally captured from your AWS account. Clearly label design-only or not-deployed items.
 
-- **AWS Control Tower** — automated account vending, new accounts from template in minutes
-- **IAM Identity Center** — single SSO entry point with permission sets replacing manual role chains
-- **Centralized IPAM** — automated CIDR allocation across hundreds of VPCs with no overlap
-- **AWS Network Firewall** — deep packet inspection at egress VPC, replacing Security Group-only controls
-- **Delegated administration** — every security service operated independently from the Security account
+## Security validation
 
----
-
-## Repository Structure
-
-```
-zero-trust-aws/
-├── diagrams/               # Architecture visuals (PNG + draw.io source)
-├── terraform/
-│   ├── modules/            # organizations · iam · networking · security · logging
-│   └── environments/       # management · security · logging · network · workload
-├── policies/
-│   ├── scps/               # Annotated SCP JSON files
-│   ├── iam/                # Permission boundaries + role assumption chains
-│   └── vpc/                # NACL rules
-├── docs/                   # Numbered design decisions (01 → 07)
-├── verification/           # Screenshots, test results, GuardDuty findings
-└── .github/workflows/      # CI — terraform plan on PR (coming)
+```bash
+python3 scripts/validate_json.py
+python3 scripts/check_repo.py
 ```
 
----
+## Project status
 
-## Author
+| Layer | Status |
+|---|---|
+| Design: multi-account Zero Trust landing zone | Documented target architecture |
+| Terraform: single-account private network baseline | Implemented; validate locally |
+| Central CloudTrail S3 destination | Implemented in code; not deployed unless you deploy |
+| GuardDuty / Security Hub | Optional; disabled by default |
+| Multi-account SCP application | Policy examples; not applied by baseline |
+| Transit Gateway / Site-to-Site VPN / centralized NAT | Target design; not deployed in baseline |
+| Evidence screenshots | User-captured; see checklist |
+| CI | Terraform format/validate and policy JSON checks configured |
 
-**Ilyas Benkhadra**
-Final-year Cybersecurity Engineering student, ENSA Oujda
-Specialization: Cloud Security Engineering
+## Skills demonstrated
 
-**AWS Certified Solutions Architect – Associate (SAA-C03)** | March 2026
-**CCNA** | Enterprise hybrid networking foundation
-📍 Morocco — Open to Summer 2026 internships in Cloud Security, DevSecOps, Infrastructure Security
+Cloud security architecture, Terraform, AWS networking, audit logging, threat detection, IAM/SCP design concepts, security validation, documentation, GitHub Actions.
 
-Previous project: [AWS-Cloud-Security-Foundations](https://github.com/ilyas-360/AWS-Cloud-Security-Foundations) — CCNA Enterprise Hybrid Lab
-
-[![LinkedIn](https://img.shields.io/badge/LinkedIn-Connect-0077B5)](https://linkedin.com/in/YOUR_LINKEDIN)
-[![GitHub](https://img.shields.io/badge/GitHub-ilyas--360-181717)](https://github.com/ilyas-360)
+**Author:** Ilyas Benkhadra — Cybersecurity Engineering, ENSA Oujda.

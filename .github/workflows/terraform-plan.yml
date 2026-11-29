@@ -1,42 +1,31 @@
+name: Terraform and policy validation
 
-name: Terraform Plan
 on:
-  pull_request:
+  push:
     branches: [main]
-    paths:
-      - 'terraform/**'
-      - 'policies/**'
+  pull_request:
+
+permissions:
+  contents: read
 
 jobs:
-  terraform-plan:
-    name: Terraform Plan
+  validate:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
         with:
-          terraform_version: 1.5.0
-
-      - name: Terraform Format Check
-        run: terraform fmt -check -recursive
+          terraform_version: "1.5.7"
+      - name: Terraform formatting
+        run: terraform fmt -check
         working-directory: terraform
-
-      - name: Terraform Init
+      - name: Terraform init (no backend)
         run: terraform init -backend=false
         working-directory: terraform
-
-      - name: Terraform Validate
+      - name: Terraform validate
         run: terraform validate
         working-directory: terraform
-
-      # Plan step requires AWS credentials — add via GitHub Secrets when ready
-      # - name: Terraform Plan
-      #   run: terraform plan -no-color
-      #   working-directory: terraform
-      #   env:
-      #     AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-      #     AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      - name: Validate policy JSON
+        run: python3 scripts/validate_json.py
+      - name: Repository hygiene checks
+        run: python3 scripts/check_repo.py

@@ -1,33 +1,36 @@
-# =============================================================================
-# Outputs — values exposed after terraform apply
-# =============================================================================
-
-output "organization_id" {
-  description = "AWS Organizations ID"
-  value       = module.organizations.organization_id
-  sensitive   = false
+output "account_id" {
+  description = "AWS account used by this deployment."
+  value       = data.aws_caller_identity.current.account_id
 }
 
-output "transit_gateway_id" {
-  description = "Transit Gateway ID in the Network account"
-  value       = module.networking.transit_gateway_id
-  sensitive   = false
+output "region" {
+  value = var.aws_region
 }
 
-output "cloudtrail_s3_bucket" {
-  description = "S3 bucket ARN for immutable CloudTrail logs"
-  value       = module.logging.cloudtrail_bucket_arn
-  sensitive   = false
+output "vpc_id" {
+  value = aws_vpc.demo.id
 }
 
-output "guardduty_detector_id" {
-  description = "GuardDuty detector ID in the Security account"
-  value       = module.security.guardduty_detector_id
-  sensitive   = false
+output "private_subnet_ids" {
+  value = aws_subnet.private[*].id
 }
 
-output "security_hub_arn" {
-  description = "Security Hub ARN in the Security account"
-  value       = module.security.security_hub_arn
-  sensitive   = false
+output "flow_logs_group" {
+  value = aws_cloudwatch_log_group.vpc_flow.name
+}
+
+output "cloudtrail_name" {
+  value = aws_cloudtrail.trail.name
+}
+
+output "cloudtrail_bucket" {
+  value = aws_s3_bucket.trail.bucket
+}
+
+output "guardduty_enabled" {
+  value = var.enable_guardduty
+}
+
+output "securityhub_enabled" {
+  value = var.enable_securityhub
 }

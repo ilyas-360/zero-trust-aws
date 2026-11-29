@@ -1,0 +1,13 @@
+# Terraform state and local settings
+*.tfstate
+*.tfstate.*
+terraform/terraform.tfvars
+terraform/.terraform/
+terraform/.terraform.lock.hcl
+crash.log
+# Credentials
+.aws/
+.env
+.env.*
+# Local outputs
+*.log

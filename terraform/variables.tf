@@ -1,87 +1,55 @@
-# =============================================================================
-# Input Variables — Zero Trust AWS Architecture
-# =============================================================================
-
 variable "aws_region" {
-  description = "Primary AWS region for all resources"
+  description = "AWS deployment region."
   type        = string
   default     = "eu-west-1"
 }
 
-variable "organization_name" {
-  description = "Name of the AWS Organization"
+variable "project_name" {
+  description = "Short project prefix used in resource names."
   type        = string
+  default     = "zt-portfolio"
+  validation {
+    condition     = can(regex("^[a-z0-9-]{3,20}$", var.project_name))
+    error_message = "project_name must be 3-20 lowercase letters, digits, or hyphens."
+  }
 }
 
-variable "allowed_regions" {
-  description = "List of AWS regions permitted by SCP. All other regions are denied."
+variable "vpc_cidr" {
+  description = "CIDR for the demo VPC."
+  type        = string
+  default     = "10.20.0.0/16"
+}
+
+variable "subnet_cidrs" {
+  description = "Two private subnet CIDRs."
   type        = list(string)
-  default     = ["eu-west-1", "eu-west-3"]
+  default     = ["10.20.1.0/24", "10.20.2.0/24"]
+  validation {
+    condition     = length(var.subnet_cidrs) == 2
+    error_message = "Provide exactly two subnet CIDRs."
+  }
 }
 
-# -----------------------------------------------------------------------------
-# Account IDs — set in terraform.tfvars (never commit real values)
-# -----------------------------------------------------------------------------
-
-variable "management_account_id" {
-  description = "AWS Account ID for the Management account"
-  type        = string
-  sensitive   = true
+variable "flow_log_retention_days" {
+  description = "CloudWatch retention for VPC flow logs."
+  type        = number
+  default     = 30
 }
 
-variable "security_account_id" {
-  description = "AWS Account ID for the Security account (GuardDuty + Security Hub)"
-  type        = string
-  sensitive   = true
-}
-
-variable "logging_account_id" {
-  description = "AWS Account ID for the Logging account (immutable CloudTrail)"
-  type        = string
-  sensitive   = true
-}
-
-variable "network_account_id" {
-  description = "AWS Account ID for the Network account (Transit Gateway)"
-  type        = string
-  sensitive   = true
-}
-
-variable "workload_account_ids" {
-  description = "List of workload account IDs — permission boundaries applied to all"
-  type        = list(string)
-  sensitive   = true
-}
-
-# -----------------------------------------------------------------------------
-# Networking
-# -----------------------------------------------------------------------------
-
-variable "vpc_cidr_management" {
-  description = "CIDR block for the Management account VPC"
-  type        = string
-  default     = "10.0.0.0/16"
-}
-
-variable "vpc_cidr_security" {
-  description = "CIDR block for the Security account VPC"
-  type        = string
-  default     = "10.1.0.0/16"
-}
-
-variable "vpc_cidr_workload" {
-  description = "CIDR block for the Workload account VPC"
-  type        = string
-  default     = "10.2.0.0/16"
-}
-
-# -----------------------------------------------------------------------------
-# Logging
-# -----------------------------------------------------------------------------
-
-variable "log_retention_days" {
-  description = "CloudWatch log retention in days"
+variable "cloudtrail_retention_days" {
+  description = "S3 lifecycle retention for CloudTrail objects. Set 0 to disable expiration."
   type        = number
   default     = 365
 }
 
+variable "enable_guardduty" {
+  description = "Enable GuardDuty. May incur usage charges. Default false."
+  type        = bool
+  default     = false
+}
+
+variable "enable_securityhub" {
+  description = "Enable Security Hub. May incur usage charges. Default false."
+  type        = bool
+  default     = false
+}

@@ -1,28 +1,30 @@
-# Verification
+# Evidence Capture Checklist
 
-This folder contains proof of implementation — screenshots, test results, and GuardDuty findings captured during deployment.
+Capture authentic screenshots only after the relevant resource/control exists in your account. Do not upload simulated console screens, fabricated results, credentials, secret values, or full account identifiers.
 
-## What Will Be Here
+## Suggested evidence set
 
-| File | Contents |
-|---|---|
-| `screenshots/terraform-plan.png` | Output of `terraform plan` showing resources to be created |
-| `screenshots/terraform-apply.png` | Successful `terraform apply` output |
-| `screenshots/organizations-console.png` | AWS Organizations console showing OU structure and SCP attachments |
-| `screenshots/guardduty-findings.png` | GuardDuty findings dashboard in Security account |
-| `screenshots/security-hub-dashboard.png` | Security Hub aggregated findings across accounts |
-| `screenshots/cloudtrail-logs.png` | CloudTrail S3 bucket in Logging account with immutable logs |
-| `connectivity-tests.md` | Results of on-prem → AWS connectivity tests via Site-to-Site VPN |
-| `security-validation.md` | Validation that SCPs block prohibited actions (with deny evidence) |
+| Filename | Capture | Claim it supports | Status |
+|---|---|---|---|
+| 01-architecture.png | Architecture diagram; highlight deployed vs target | Design clarity | To capture/create |
+| 02-vpc-subnets.png | VPC console showing VPC and two private subnets | Private network baseline | Not captured |
+| 03-route-tables.png | Route table entries, no internet default route | No internet egress in demo | Not captured |
+| 04-flow-logs.png | VPC Flow Logs and CloudWatch destination | Network visibility | Not captured |
+| 05-cloudtrail.png | Trail settings, multi-region, management events | Audit trail config | Not captured |
+| 06-log-bucket.png | S3 public-access block, versioning, encryption | Log storage protections | Not captured |
+| 07-terraform-validate.png | Terminal showing fmt/init/validate success | IaC validation | Not captured |
+| 08-guardduty.png | Detector status only if enabled | Threat detection enabled | Optional |
+| 09-securityhub.png | Security Hub status/standard if enabled | Security posture service enabled | Optional |
 
-## Validation Approach
+## Screenshot capture instructions
 
-For each security control, I validate it by attempting the action it should block and confirming the deny:
+1. Use your own AWS console and project deployment.
+2. Make sure the AWS region shown matches your deployment.
+3. Redact account IDs if desired; never expose keys, tokens, or personal information.
+4. Capture one screen per proof item. Avoid clutter and tiny text.
+5. Save files using the names above into `verification/screenshots/`.
+6. Update the status table with the actual result/date. If not deployed, keep status as not captured/not deployed.
 
-- **deny-root-usage SCP**: Attempt API call with root credentials → confirm `AccessDenied`
-- **deny-disable-cloudtrail SCP**: Attempt `cloudtrail:StopLogging` → confirm `AccessDenied`
-- **Permission boundary**: Attempt `iam:CreateRole` from bounded role → confirm `AccessDenied`
-- **No public subnets**: Confirm no IGW attached to workload VPC, no public route in route tables
-- **GuardDuty aggregation**: Simulate finding in workload account → confirm it appears in Security account
+## Results record
 
-Screenshots added as each validation is performed during deployment.
+Use `security-validation.md` to record each test's date, command or console path, expected result, actual result, and evidence filename.

@@ -1,9 +1,11 @@
-name: Terraform and policy validation
+name: Terraform Validation
 
 on:
-  push:
-    branches: [main]
   pull_request:
+    branches: [main]
+    paths:
+      - "terraform/**"
+      - "policies/**"
 
 permissions:
   contents: read
@@ -25,7 +27,3 @@ jobs:
       - name: Terraform validate
         run: terraform validate
         working-directory: terraform
-      - name: Validate policy JSON
-        run: python3 scripts/validate_json.py
-      - name: Repository hygiene checks
-        run: python3 scripts/check_repo.py

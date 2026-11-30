@@ -116,6 +116,4 @@ resource "aws_organizations_policy_attachment" "scp" {
   policy_id = aws_organizations_policy.scp[each.value.policy].id
   target_id = aws_organizations_organizational_unit.this[each.value.ou].id
 }
-  policy_id = each.value.scp_id
-  target_id = each.value.ou_id
-}
+  

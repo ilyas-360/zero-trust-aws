@@ -1,14 +1,19 @@
 output "organization_id" {
-  description = "The AWS Organizations ID"
-  value       = aws_organizations_organization.root.id
+  description = "Organization ID (o-xxxxxxxxxx)"
+  value       = aws_organizations_organization.this.id
 }
 
 output "root_id" {
-  description = "The root OU ID"
-  value       = aws_organizations_organization.root.roots[0].id
+  description = "Organization root ID (r-xxxx)"
+  value       = local.root_id
 }
 
-output "workload_ou_id" {
-  description = "Workload OU ID — used for account placement"
-  value       = aws_organizations_organizational_unit.workload.id
+output "ou_ids" {
+  description = "OU name => OU ID"
+  value       = { for name, ou in aws_organizations_organizational_unit.this : name => ou.id }
+}
+
+output "scp_ids" {
+  description = "SCP name => policy ID"
+  value       = { for name, policy in aws_organizations_policy.scp : name => policy.id }
 }

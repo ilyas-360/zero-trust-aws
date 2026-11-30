@@ -1,8 +1,8 @@
 {
-  "_comment": "SCP: Deny Non-Approved Regions",
-  "_purpose": "Restricts all API activity to approved regions only. Any action attempted in a non-approved region is denied regardless of IAM permissions. This limits the blast radius of a compromise to regions where you have visibility and controls deployed.",
-  "_threat_closed": "Data exfiltration to unmonitored regions, shadow infrastructure in regions with no GuardDuty/CloudTrail coverage, compliance violations.",
-  "_design_note": "NotAction exemptions are required for global services (IAM, STS, S3, CloudFront, Route53, Support, Organizations) that do not operate in a specific region. Without these exemptions, IAM operations and cross-account role assumptions would be blocked.",
+  "_comment": "SCP: Deny Non-Approved Regions (REFERENCE COPY)",
+  "_purpose": "Restricts regional API activity to approved regions. An action requested in any other region is denied regardless of IAM permissions, which limits blast radius to regions where logging and detection are deployed.",
+  "_threat_closed": "Shadow infrastructure and data exfiltration in regions with no GuardDuty/CloudTrail coverage; compliance violations.",
+  "_design_note": "The DEPLOYED policy is rendered by Terraform (modules/organizations) from var.allowed_regions so the variable is the single source of truth - edit the variable, not this file. NotAction exempts global services (IAM, STS, S3, CloudFront, Route 53, Support, Organizations, Account). Exempting s3:* means bucket APIs are not region-restricted by this SCP; that is a known trade-off.",
   "Version": "2012-10-17",
   "Statement": [
     {
@@ -27,6 +27,9 @@
           ]
         }
       }
+    }
+  ]
+}
     }
   ]
 }

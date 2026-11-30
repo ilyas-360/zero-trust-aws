@@ -380,7 +380,3 @@ resource "aws_ec2_transit_gateway_route_table_propagation" "workload_to_egress" 
   transit_gateway_attachment_id  = aws_ec2_transit_gateway_vpc_attachment.workload.id
   transit_gateway_route_table_id = aws_ec2_transit_gateway_route_table.egress.id
 }
-resource "aws_iam_role_policy_attachment" "demo_admin" {
-  role       = aws_iam_role.demo_workload.name
-  policy_arn = "arn:aws:iam::aws:policy/AdministratorAccess"
-}

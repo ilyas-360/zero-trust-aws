@@ -1,55 +1,49 @@
 # =============================================================================
-# Module: iam
+# Module: iam  (deploys into the Workload account)
 # =============================================================================
-# Deploys the Zero Trust IAM architecture:
-#   - Permission boundary managed policy (applied to all workload roles)
-#   - Cross-account role assumption chain
-#   - Terraform deployment role in each account
+# 1. Permission boundary  - the maximum any workload role can ever do
+# 2. SecurityAccountReadRole - read-only role the Security account may assume,
+#    only with MFA, only from inside this organization, 1-hour sessions
+# 3. DemoWorkloadRole - deliberately holds AdministratorAccess so the boundary
+#    can be PROVEN: the role is admin on paper, but IAM and Organizations
+#    writes are still denied (see docs/09-security-validation.md)
 #
-# Design decision: No IAM users with long-lived access keys exist anywhere.
-# All access goes through role assumption chains with short session durations.
-#
-# Escalation path closed: Permission boundaries prevent any role from
-# creating new roles or attaching policies beyond what the boundary allows,
-# even if the role has iam:CreateRole in its inline policy.
+# No IAM users and no access keys are created anywhere in this project.
 # =============================================================================
 
-# -----------------------------------------------------------------------------
-# Permission Boundary — deployed to every workload account
-# -----------------------------------------------------------------------------
-
-resource "aws_iam_policy" "workload_permission_boundary" {
-  for_each = toset(var.workload_accounts)
-
-  provider = aws.workload
-
-  name        = "WorkloadPermissionBoundary"
-  description = "Maximum permissions cap for all roles in workload accounts. Cannot be removed by roles subject to it."
-  policy      = file("${path.module}/../../../policies/iam/permission-boundaries.json")
-
-  tags = {
-    Purpose = "permission-boundary"
-    Account = each.value
-  }
+locals {
+  # The annotated file keeps its "_" documentation keys; AWS rejects unknown
+  # top-level policy elements, so they are stripped before upload.
+  boundary_document = jsondecode(file("${path.module}/../../../policies/iam/permission-boundaries.json"))
+  boundary_policy   = jsonencode({ for key, value in local.boundary_document : key => value if !startswith(key, "_") })
 }
 
 # -----------------------------------------------------------------------------
-# Cross-account role: Security account → read workload accounts
+# Permission boundary
 # -----------------------------------------------------------------------------
 
-resource "aws_iam_role" "security_read_role" {
-  name        = "SecurityAccountReadRole"
-  description = "Allows Security account to read GuardDuty findings and CloudTrail from workload accounts"
+resource "aws_iam_policy" "workload_permission_boundary" {
+  name        = "${upper(var.name_prefix)}-WorkloadPermissionBoundary"
+  description = "Maximum permissions for roles in the workload account. IAM writes, Organizations and security-tooling changes are denied."
+  policy      = local.boundary_policy
+}
+
+# -----------------------------------------------------------------------------
+# Security account -> workload account, read only
+# -----------------------------------------------------------------------------
+
+resource "aws_iam_role" "security_read" {
+  name                 = "${upper(var.name_prefix)}-SecurityAccountReadRole"
+  description          = "Read-only access for the Security account. Requires MFA and organization membership."
+  max_session_duration = 3600
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
       {
-        Effect = "Allow"
-        Principal = {
-          AWS = "arn:aws:iam::${var.security_account}:root"
-        }
-        Action = "sts:AssumeRole"
+        Effect    = "Allow"
+        Principal = { AWS = "arn:aws:iam::${var.security_account_id}:root" }
+        Action    = "sts:AssumeRole"
         Condition = {
           StringEquals = {
             "aws:PrincipalOrgID" = var.organization_id
@@ -61,18 +55,11 @@ resource "aws_iam_role" "security_read_role" {
       }
     ]
   })
-
-  # Maximum session duration: 1 hour (just-in-time access)
-  max_session_duration = 3600
-
-  tags = {
-    ZeroTrust = "role-assumption-chain"
-  }
 }
 
-resource "aws_iam_role_policy" "security_read_policy" {
+resource "aws_iam_role_policy" "security_read" {
   name = "SecurityReadAccess"
-  role = aws_iam_role.security_read_role.id
+  role = aws_iam_role.security_read.id
 
   policy = jsonencode({
     Version = "2012-10-17"
@@ -85,11 +72,44 @@ resource "aws_iam_role_policy" "security_read_policy" {
           "cloudtrail:Get*",
           "cloudtrail:List*",
           "cloudtrail:LookupEvents",
-          "config:Get*",
-          "config:List*",
-          "config:Describe*",
         ]
         Resource = "*"
+      }
+    ]
+  })
+}
+
+# -----------------------------------------------------------------------------
+# Boundary proof role (intentionally over-privileged)
+# -----------------------------------------------------------------------------
+
+resource "aws_iam_role" "demo_workload" {
+  name                 = "${upper(var.name_prefix)}-DemoWorkloadRole"
+  description          = "Holds AdministratorAccess but is capped by the permission boundary. Used to prove the boundary works."
+  max_session_duration = 3600
+  permissions_boundary = aws_iam_policy.workload_permission_boundary.arn
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect    = "Allow"
+        Principal = { AWS = "arn:aws:iam::${var.workload_account_id}:root" }
+        Action    = "sts:AssumeRole"
+        Condition = {
+          StringEquals = {
+            "aws:PrincipalOrgID" = var.organization_id
+          }
+        }
+      }
+    ]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "demo_admin" {
+  role       = aws_iam_role.demo_workload.name
+  policy_arn = "arn:aws:iam::aws:policy/AdministratorAccess"
+}
       }
     ]
   })

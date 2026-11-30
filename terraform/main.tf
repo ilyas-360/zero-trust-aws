@@ -1,109 +1,100 @@
-
 # =============================================================================
-# Zero Trust Multi-Account AWS Security Architecture
-# Root Terraform Configuration
+# Zero Trust Multi-Account AWS - root module
 # =============================================================================
-# This is the root entry point. It calls each module in dependency order:
-# 1. Organizations (account structure + SCPs)
-# 2. IAM (permission boundaries + role chains)
-# 3. Networking (VPCs + Transit Gateway)
-# 4. Security (GuardDuty + Security Hub)
-# 5. Logging (CloudTrail + S3)
+# Deployment order is encoded in depends_on:
+#   organizations -> logging / security / iam -> (optional) networking
+#
+# Which account each module touches:
+#   organizations : management
+#   logging       : logging (bucket + KMS) and management (organization trail)
+#   security      : management (delegation) and security (detectors, alerts)
+#   iam           : workload
+#   networking    : network (TGW, egress VPC) and workload (VPC, attachment)
 # =============================================================================
 
-terraform {
-  required_version = ">= 1.5.0"
-
-  required_providers {
-    aws = {
-      source  = "hashicorp/aws"
-      version = "~> 5.0"
-    }
-  }
-
-  backend "s3" {
-    # Remote state stored in S3 with DynamoDB locking
-    # Configuration in backend.tf
-  }
-}
-
-provider "aws" {
-  region = var.aws_region
-
-  default_tags {
-    tags = {
-      Project     = "zero-trust-aws"
-      Environment = "production"
-      ManagedBy   = "terraform"
-    }
-  }
-}
-
-# -----------------------------------------------------------------------------
-# Module: Organizations + SCPs
-# Sets up AWS Organizations, OU structure, and attaches Service Control Policies
-# -----------------------------------------------------------------------------
 module "organizations" {
   source = "./modules/organizations"
 
-  organization_name = var.organization_name
-  allowed_regions   = var.allowed_regions
+  providers = {
+    aws = aws.management
+  }
+
+  allowed_regions = var.allowed_regions
 }
 
-# -----------------------------------------------------------------------------
-# Module: IAM
-# Deploys permission boundaries and cross-account role assumption chains
-# -----------------------------------------------------------------------------
-module "iam" {
-  source = "./modules/iam"
-
-  organization_id    = module.organizations.organization_id
-  management_account = var.management_account_id
-  security_account   = var.security_account_id
-  workload_accounts  = var.workload_account_ids
-
-  depends_on = [module.organizations]
-}
-
-# -----------------------------------------------------------------------------
-# Module: Networking
-# Deploys VPCs, Transit Gateway, and route table isolation per account
-# -----------------------------------------------------------------------------
-module "networking" {
-  source = "./modules/networking"
-
-  vpc_cidr_management = var.vpc_cidr_management
-  vpc_cidr_security   = var.vpc_cidr_security
-  vpc_cidr_workload   = var.vpc_cidr_workload
-  aws_region          = var.aws_region
-
-  depends_on = [module.organizations]
-}
-
-# -----------------------------------------------------------------------------
-# Module: Security
-# Deploys GuardDuty (delegated admin) and Security Hub aggregation
-# -----------------------------------------------------------------------------
-module "security" {
-  source = "./modules/security"
-
-  security_account_id = var.security_account_id
-  member_accounts     = var.workload_account_ids
-  organization_id     = module.organizations.organization_id
-
-  depends_on = [module.organizations, module.iam]
-}
-
-# -----------------------------------------------------------------------------
-# Module: Logging
-# Deploys organization CloudTrail, VPC Flow Logs, and immutable S3 bucket
-# -----------------------------------------------------------------------------
 module "logging" {
   source = "./modules/logging"
 
-  logging_account_id  = var.logging_account_id
-  organization_id     = module.organizations.organization_id
-  log_retention_days  = var.log_retention_days
+  providers = {
+    aws.management = aws.management
+    aws.logging    = aws.logging
+  }
+
+  name_prefix           = var.name_prefix
+  aws_region            = var.aws_region
+  organization_id       = module.organizations.organization_id
+  management_account_id = var.management_account_id
+  logging_account_id    = var.logging_account_id
+  log_retention_days    = var.log_retention_days
+  allow_log_deletion    = var.allow_log_deletion
 
   depends_on = [module.organizations]
+}
+
+module "security" {
+  source = "./modules/security"
+
+  providers = {
+    aws.management = aws.management
+    aws.security   = aws.security
+  }
+
+  name_prefix         = var.name_prefix
+  security_account_id = var.security_account_id
+  alert_email         = var.alert_email
+
+  depends_on = [module.organizations]
+}
+
+module "iam" {
+  source = "./modules/iam"
+
+  providers = {
+    aws = aws.workload
+  }
+
+  name_prefix         = var.name_prefix
+  organization_id     = module.organizations.organization_id
+  security_account_id = var.security_account_id
+  workload_account_id = var.workload_account_id
+
+  depends_on = [module.organizations]
+}
+
+# -----------------------------------------------------------------------------
+# Stage 3 - networking (opt-in, bills hourly)
+# -----------------------------------------------------------------------------
+
+resource "aws_ram_sharing_with_organization" "this" {
+  count    = var.deploy_network ? 1 : 0
+  provider = aws.management
+
+  depends_on = [module.organizations]
+}
+
+module "networking" {
+  count  = var.deploy_network ? 1 : 0
+  source = "./modules/networking"
+
+  providers = {
+    aws.network  = aws.network
+    aws.workload = aws.workload
+  }
+
+  name_prefix         = var.name_prefix
+  workload_account_id = var.workload_account_id
+  workload_vpc_cidr   = var.vpc_cidr_workload
+  egress_vpc_cidr     = var.vpc_cidr_egress
+
+  depends_on = [aws_ram_sharing_with_organization.this]
 }

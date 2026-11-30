@@ -136,7 +136,4 @@ resource "aws_sns_topic_subscription" "email" {
   protocol  = "email"
   endpoint  = var.alert_email
 }
-  tags = {
-    Purpose = "guardduty-alerting"
-  }
-}
+  

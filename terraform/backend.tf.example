@@ -1,1 +1,15 @@
-
+# Optional: remote state. The default is local state (terraform.tfstate, git-ignored).
+#
+# To use S3 remote state, create a bucket in the MANAGEMENT account first
+# (versioning + encryption + block public access), then rename this file to
+# backend.tf and run: terraform init -migrate-state
+#
+# terraform {
+#   backend "s3" {
+#     bucket       = "REPLACE-with-your-state-bucket"
+#     key          = "zero-trust-aws/terraform.tfstate"
+#     region       = "eu-west-1"
+#     encrypt      = true
+#     use_lockfile = true   # Terraform >= 1.10. On older versions use dynamodb_table instead.
+#   }
+# }
